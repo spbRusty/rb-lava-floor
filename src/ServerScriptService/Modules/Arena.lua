@@ -1,6 +1,7 @@
 --[[ Arena generation - extracted from GameServer ]]
 local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
+local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
 
 local Arena = {}
@@ -25,7 +26,6 @@ local function buildArena()
 	local countAlive = ctx.countAlive
 	local sendState = ctx.sendState
 	local currentMapName = ctx.currentMapName
-
     arenaFolder:ClearAllChildren()
     botFolder:ClearAllChildren()
     table.clear(botByModel)
@@ -55,7 +55,7 @@ local function buildArena()
 
     local baseSize = 19.5 * platformScale
     local base = makePart(arenaFolder, "StartPlatform", Vector3.new(baseSize, 3, baseSize), center + Vector3.new(0, 5, 0), PALETTE.green, Enum.Material.SmoothPlastic)
-    addNeonTrim(arenaFolder, "StartPlatformGlow", Vector3.new(baseSize + 0.2, 0.25, 0.3), base.Position + Vector3.new(0, 1.62, -(baseSize/2 + 0.05)), accent)
+    addNeonTrim(arenaFolder, "StartPlatformGlow", Vector3.new(baseSize + 0.2, 0.25, 0.3), base.Position + Vector3.new(0, 1.62, -(baseSize / 2 + 0.05)), accent)
     generatedPlatforms[1] = {Part = base, Layer = 0, Lane = 0, TopY = base.Position.Y + base.Size.Y / 2}
 
     local currentLayerY = 5
@@ -67,7 +67,6 @@ local function buildArena()
     for layer = 1, layerCount do
         currentLayerY += rng:NextNumber(3.9, 4.2)
         local y = currentLayerY
-
         if layer > 1 then
             local driftAngle = rng:NextNumber(0, math.pi * 2)
             local driftDistance = rng:NextNumber(1.2, 1.6)
@@ -88,7 +87,7 @@ local function buildArena()
             local part = makePart(arenaFolder, string.format("Pad_L%d_P%d", layer, pad), size, center + Vector3.new(x, y, z), color, Enum.Material.SmoothPlastic)
             local rotY = rng:NextNumber(0, math.pi * 2)
             part.CFrame = CFrame.new(part.Position) * CFrame.Angles(0, rotY, 0)
-            addNeonTrim(arenaFolder, string.format("PadGlow_L%d_P%d", layer, pad), Vector3.new(size.X + 0.15, 0.2, 0.25), part.Position + Vector3.new(0, size.Y/2 + 0.1, 0), accent)
+            addNeonTrim(arenaFolder, string.format("PadGlow_L%d_P%d", layer, pad), Vector3.new(size.X + 0.15, 0.2, 0.25), part.Position + Vector3.new(0, size.Y / 2 + 0.1, 0), accent)
             local rec = {Part = part, Layer = layer, Lane = pad, TopY = part.Position.Y + part.Size.Y / 2, RotY = rotY}
             table.insert(generatedPlatforms, rec)
             table.insert(layerRecords, rec)
@@ -112,7 +111,7 @@ local function buildArena()
                 for _, prev in ipairs(previousLayerRecords) do
                     local dx = rec.Part.Position.X - prev.Part.Position.X
                     local dz = rec.Part.Position.Z - prev.Part.Position.Z
-                    local d = math.sqrt(dx*dx + dz*dz)
+                    local d = math.sqrt(dx * dx + dz * dz)
                     if d < best then best = d; nearest = prev end
                 end
                 local target = nearest.Part.Position
@@ -133,7 +132,7 @@ local function buildArena()
     generatedPlatforms[#generatedPlatforms + 1] = {Part = finish, Layer = layerCount + 1, Lane = 0, TopY = finish.Position.Y + finish.Size.Y / 2}
     addSign(arenaFolder, "FinishSign", "FINISH", finish.Position + Vector3.new(0, 6, 0), Vector3.new(12, 3, 1), PALETTE.cream)
 
-    local hazardCount = math.max(1, (mod.HazardCount) or 2)
+    local hazardCount = math.max(1, mod.HazardCount or 2)
     for i = 1, hazardCount do
         local hY = 8 + rng:NextNumber(0, math.max(1, currentLayerY - 6))
         local hX = rng:NextNumber(-40, 40)
@@ -153,7 +152,7 @@ local function buildArena()
         end)
     end
 
-    local lava = makePart(arenaFolder, "Lava", Vector3.new(200, 4, 200), center + Vector3.new(0, -8, 0), Color3.fromRGB(255, 80, 20), Enum.Material.Neon)
+    local lava = makePart(arenaFolder, "Lava", Vector3.new(200, 4, 200), center + Vector3.new(0, Config.LAVA_START_Y or -8, 0), Color3.fromRGB(255, 80, 20), Enum.Material.Neon)
     lava.CanCollide = false
     local lavaLight = Instance.new("PointLight")
     lavaLight.Color = Color3.fromRGB(255, 100, 30)
@@ -163,31 +162,51 @@ local function buildArena()
 
     local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
     if atmosphere then
-        atmosphere.Density = 0.16 + ((mod.FogBonus) or 0)
+        if mod.FogDensity then
+            atmosphere.Density = mod.FogDensity
+        else
+            atmosphere.Density = 0.16
+        end
     end
 
+    local touched = {}
     lava.Touched:Connect(function(hit)
         local character = hit.Parent
         if not character then return end
         local humanoid = character:FindFirstChildOfClass("Humanoid")
         local player = Players:GetPlayerFromCharacter(character)
         if not humanoid or humanoid.Health <= 0 then return end
+        local key = player or character
+        if touched[key] then return end
+        touched[key] = true
+
         if player and secondChanceReady and secondChanceReady[player] then
             secondChanceReady[player] = false
             local root = character:FindFirstChild("HumanoidRootPart")
             if root then
                 root.AssemblyLinearVelocity = Vector3.zero
                 root.CFrame = CFrame.new(base.Position + Vector3.new(0, 6, 0))
-                if playSound then playSound(Config.SOUND_WIN or 0, 0.6, root) end
-                if sendState then sendState({ Phase = "Round", Message = player.Name .. " used Second Chance!" }) end
+                if playSound then
+                    playSound(Config.SOUND_SECOND_CHANCE or Config.SOUND_WIN or 0, 0.6, root)
+                end
+                if sendState then
+                    local aliveCount = countAlive and select(1, countAlive()) or 0
+                    sendState("Round", player.Name .. " used Second Chance!", nil, aliveCount)
+                end
             end
+            task.delay(1.2, function() touched[key] = nil end)
             return
         end
-        if player and alive and alive[player] then
-            alive[player] = nil
-            humanoid.Health = 0
-            if countAlive then countAlive() end
+
+        if playSound then
+            playSound(Config.SOUND_LAVA, 0.55, character:FindFirstChild("HumanoidRootPart"))
         end
+        if player and alive then
+            alive[player] = nil
+        end
+        humanoid.Health = 0
+        if countAlive then countAlive() end
+        task.delay(1.2, function() touched[key] = nil end)
     end)
 
     ctx.currentMapName = currentMapName
