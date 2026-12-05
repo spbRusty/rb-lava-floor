@@ -12,6 +12,7 @@ Config.SOUND_ELIMINATE = 0
 Config.SOUND_WIN = 0
 Config.SOUND_SHOP = 0
 Config.SOUND_ROUND_START = 0
+Config.SOUND_SECOND_CHANCE = 0
 
 -- Match flow
 Config.MIN_PLAYERS = 1
@@ -45,7 +46,7 @@ Config.BOT_THINK_MIN = 0.1
 Config.BOT_THINK_MAX = 0.28
 Config.BOT_TARGET_RANDOMNESS = 0.35
 
--- Shop (buffs apply to the next round)
+-- Shop (buffs apply to the next round only; purchase blocked while in a live round)
 Config.SHOP = {
 	JumpBoost = {
 		Id = "JumpBoost",
@@ -70,7 +71,7 @@ Config.SHOP = {
 	},
 }
 
--- Round modifiers
+-- Round modifiers (weighted)
 Config.MODIFIERS = {
 	{
 		Id = "Standard",
